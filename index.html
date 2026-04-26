@@ -395,27 +395,17 @@
         </div>
 
         <div class="form-row">
-          <label for="f-instagram">Instagram <span style="color: var(--text-mute); font-weight: 400">(opcional)</span></label>
-          <input id="f-instagram" name="instagram" type="text" autocomplete="off" placeholder="@seu_handle" />
-        </div>
-
-        <div class="form-row">
-          <label for="f-whatsapp">WhatsApp <span style="color: var(--text-mute); font-weight: 400">(opcional)</span></label>
-          <input id="f-whatsapp" name="whatsapp" type="tel" autocomplete="tel" placeholder="(00) 00000-0000" />
-        </div>
-
-        <div class="checkbox-row">
-          <input id="f-consent" name="consent" type="checkbox" />
-          <label for="f-consent">
-            Aceito receber novos tutoriais e novidades sobre IA, automação e edição de vídeo no email/WhatsApp informado.
-          </label>
+          <label for="f-whatsapp">WhatsApp <span class="req">*</span></label>
+          <input id="f-whatsapp" name="whatsapp" type="tel" required autocomplete="tel" inputmode="numeric" placeholder="(66) 99999-9999" />
         </div>
 
         <button type="submit" class="submit-btn" id="submit-btn">Liberar tutorial →</button>
 
         <div class="gate-error" id="gate-error"></div>
 
-        <p class="gate-footer">Conteúdo gratuito. Não compartilhamos teus dados com terceiros.</p>
+        <p class="gate-footer">
+          Ao clicar você concorda em receber tutoriais e novidades sobre IA, automação e edição de vídeo no email/WhatsApp informado. Conteúdo gratuito. Não compartilhamos com terceiros.
+        </p>
       </form>
     </div>
 
@@ -588,6 +578,7 @@
     <script>
       const SUPABASE_URL = "https://supabase.midwestengenharia.com.br";
       const SUPABASE_ANON = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJzdXBhYmFzZSIsImlhdCI6MTc2MzczMjA0MCwiZXhwIjo0OTE5NDA1NjQwLCJyb2xlIjoiYW5vbiJ9.Zg31ayaC_SQOLowrpPMD26oem-25jSLlu2XQmRPoCx4";
+      const WAHA_CHECK_URL = "https://n8n.simplexsolucoes.com.br/webhook/check-whatsapp";
       const TUTORIAL_SLUG = "claude-code-video-editing";
       const STORAGE_KEY = "tutorial_unlocked_" + TUTORIAL_SLUG;
 
@@ -600,10 +591,28 @@
       const form = document.getElementById("lead-form");
       const errBox = document.getElementById("gate-error");
       const btn = document.getElementById("submit-btn");
+      const phoneInput = document.getElementById("f-whatsapp");
 
       function showError(msg) { errBox.textContent = msg; errBox.classList.add("show"); }
       function clearError() { errBox.classList.remove("show"); errBox.textContent = ""; }
       function isValidEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()); }
+
+      // Mascara visual BR (66) 99999-9999
+      phoneInput.addEventListener("input", function(e) {
+        let v = e.target.value.replace(/\D/g, "").slice(0, 11);
+        if (v.length > 6) v = `(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`;
+        else if (v.length > 2) v = `(${v.slice(0,2)}) ${v.slice(2)}`;
+        else if (v.length > 0) v = `(${v}`;
+        e.target.value = v;
+      });
+
+      function normalizePhone(raw) {
+        const digits = String(raw || "").replace(/\D/g, "");
+        // Esperado: 11 digitos (DDD + 9 + 8) ou 10 digitos (sem 9 inicial)
+        if (digits.length === 11 || digits.length === 10) return "55" + digits;
+        if (digits.length === 12 || digits.length === 13) return digits; // ja com DDI
+        return null; // invalido
+      }
 
       function unlock(persist) {
         if (persist) { try { localStorage.setItem(STORAGE_KEY, "1"); } catch (e) {} }
@@ -614,23 +623,54 @@
         window.scrollTo(0, 0);
       }
 
+      async function checkWhatsApp(phone) {
+        try {
+          const r = await fetch(WAHA_CHECK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ phone })
+          });
+          if (!r.ok) return { ok: false, exists: null };
+          const j = await r.json();
+          return { ok: true, exists: Boolean(j.exists), formatted: j.phone };
+        } catch (e) {
+          console.error("WAHA check error:", e);
+          return { ok: false, exists: null };
+        }
+      }
+
       form.addEventListener("submit", async function(ev) {
         ev.preventDefault();
         clearError();
 
         const name = document.getElementById("f-name").value.trim();
         const email = document.getElementById("f-email").value.trim();
-        const instagram = document.getElementById("f-instagram").value.trim();
-        const whatsapp = document.getElementById("f-whatsapp").value.trim();
-        const consent = document.getElementById("f-consent").checked;
+        const whatsappRaw = phoneInput.value.trim();
 
         let bad = false;
         document.querySelectorAll("input").forEach(i => i.classList.remove("error"));
         if (!name) { document.getElementById("f-name").classList.add("error"); bad = true; }
         if (!isValidEmail(email)) { document.getElementById("f-email").classList.add("error"); bad = true; }
-        if (bad) { showError("Preencha nome e um email válido."); return; }
+
+        const phoneNorm = normalizePhone(whatsappRaw);
+        if (!phoneNorm) { phoneInput.classList.add("error"); bad = true; }
+
+        if (bad) { showError("Preencha nome, email válido e WhatsApp completo (DDD + número)."); return; }
 
         btn.disabled = true;
+        btn.textContent = "Verificando WhatsApp...";
+
+        // Valida WhatsApp via WAHA
+        const check = await checkWhatsApp(phoneNorm);
+        if (check.ok && check.exists === false) {
+          phoneInput.classList.add("error");
+          showError("Esse número não tem WhatsApp ativo. Verifica o DDD e o número.");
+          btn.disabled = false;
+          btn.textContent = "Liberar tutorial →";
+          return;
+        }
+        // Se check falhar (network/erro), libera mesmo assim — UX > validação 100%
+
         btn.textContent = "Enviando...";
 
         const urlParams = new URLSearchParams(window.location.search);
@@ -638,15 +678,16 @@
 
         const payload = {
           name, email,
-          instagram: instagram || null,
-          whatsapp: whatsapp || null,
+          whatsapp: phoneNorm,
           source,
           tutorial: TUTORIAL_SLUG,
           user_agent: navigator.userAgent.slice(0, 500),
           referrer: document.referrer || null,
-          consent_marketing: consent,
+          consent_marketing: true, // implicito ao clicar
           raw: {
             url: window.location.href,
+            whatsapp_input: whatsappRaw,
+            whatsapp_check: check,
             screen: { w: window.screen.width, h: window.screen.height },
             lang: navigator.language,
             ts: new Date().toISOString()
@@ -664,9 +705,7 @@
             },
             body: JSON.stringify(payload)
           });
-          if (!r.ok) {
-            console.error("Supabase error:", r.status, await r.text());
-          }
+          if (!r.ok) console.error("Supabase error:", r.status, await r.text());
         } catch (e) { console.error(e); }
         unlock(true);
       });
