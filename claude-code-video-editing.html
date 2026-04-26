@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="description" content="Edite vídeos com Claude Code: motion graphics em HTML/GSAP, cortes automáticos com word-level boundaries via ElevenLabs Scribe, captions sincronizadas. Tutorial completo." />
+    <meta property="og:title" content="Edição de vídeo com Claude Code — Tutorial" />
+    <meta property="og:description" content="Pipeline completo: HyperFrames (HeyGen) + video-use (Browser-Use) + ElevenLabs Scribe. Sem Premiere, sem Final Cut." />
+    <meta property="og:type" content="website" />
+    <title>Edição de Vídeo com Claude Code — Tutorial · Paulo Seze</title>
+    <link rel="preconnect" href="https://rsms.me/" />
+    <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
+    <style>
+      :root {
+        --ink: #0a0a0a;
+        --surface: #141414;
+        --surface-2: #1c1c1c;
+        --glass: rgba(255, 255, 255, 0.06);
+        --glass-strong: rgba(255, 255, 255, 0.12);
+        --glass-border: rgba(255, 255, 255, 0.14);
+        --text: #f5f5f7;
+        --text-dim: rgba(245, 245, 247, 0.65);
+        --text-mute: rgba(245, 245, 247, 0.42);
+        --cyan: #3fe3ff;
+        --amber: #ffa833;
+        --green: #4ade80;
+        --strike: #ff4d4d;
+        --purple: #a78bfa;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--ink);
+        color: var(--text);
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-feature-settings: "ss01", "cv11";
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a { color: var(--cyan); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      code, pre {
+        font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
+        font-feature-settings: "ss02";
+      }
+
+      .halo {
+        position: fixed;
+        border-radius: 50%;
+        filter: blur(110px);
+        opacity: 0.28;
+        pointer-events: none;
+        z-index: 0;
+      }
+      .halo.cyan { width: 600px; height: 600px; left: -200px; top: -100px; background: radial-gradient(circle, var(--cyan) 0%, transparent 70%); }
+      .halo.amber { width: 500px; height: 500px; right: -150px; top: 40%; background: radial-gradient(circle, var(--amber) 0%, transparent 70%); }
+      .halo.purple { width: 480px; height: 480px; left: 30%; bottom: -120px; background: radial-gradient(circle, var(--purple) 0%, transparent 70%); }
+
+      .container {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 0 28px;
+        position: relative;
+        z-index: 1;
+      }
+
+      /* === Hero === */
+      .hero { padding: 96px 0 72px; text-align: center; }
+      .hero .eyebrow {
+        display: inline-block;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        color: var(--cyan);
+        text-transform: uppercase;
+        margin-bottom: 24px;
+        padding: 6px 16px;
+        border: 1px solid rgba(63, 227, 255, 0.3);
+        border-radius: 999px;
+        background: rgba(63, 227, 255, 0.06);
+      }
+      .hero h1 {
+        font-size: clamp(40px, 6vw, 72px);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 0.98;
+        margin: 0 0 20px;
+      }
+      .hero h1 .cyan { color: var(--cyan); }
+      .hero h1 .amber { color: var(--amber); }
+      .hero .lede {
+        font-size: clamp(18px, 2vw, 22px);
+        color: var(--text-dim);
+        max-width: 640px;
+        margin: 0 auto 36px;
+        line-height: 1.5;
+      }
+      .hero-author {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px;
+        background: var(--glass);
+        border: 1px solid var(--glass-border);
+        border-radius: 999px;
+        font-size: 14px;
+        color: var(--text-dim);
+      }
+      .hero-author strong { color: var(--text); font-weight: 700; }
+
+      /* === Sections === */
+      section { padding: 64px 0; position: relative; z-index: 1; }
+      h2 {
+        font-size: clamp(28px, 4vw, 40px);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.1;
+        margin: 0 0 12px;
+      }
+      h2 .num {
+        display: inline-block;
+        font-family: "JetBrains Mono", monospace;
+        color: var(--cyan);
+        font-weight: 700;
+        margin-right: 12px;
+        font-size: 0.7em;
+        opacity: 0.7;
+      }
+      h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; margin: 32px 0 8px; }
+      p { color: var(--text-dim); font-size: 17px; }
+      .lede-section { font-size: 19px; color: var(--text-dim); max-width: 700px; margin: 0 0 32px; }
+      strong { color: var(--text); }
+      .cyan { color: var(--cyan); }
+      .amber { color: var(--amber); }
+      .strike-text { color: var(--text-mute); text-decoration: line-through; text-decoration-color: var(--strike); text-decoration-thickness: 3px; }
+
+      /* === Card === */
+      .card {
+        background: var(--glass);
+        border: 1px solid var(--glass-border);
+        border-radius: 24px;
+        padding: 28px 32px;
+        backdrop-filter: blur(20px) saturate(140%);
+        -webkit-backdrop-filter: blur(20px) saturate(140%);
+        margin: 24px 0;
+      }
+      .card.tool {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .card-title {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .card-title h3 { margin: 0; }
+      .card-title .badge {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: rgba(63, 227, 255, 0.12);
+        color: var(--cyan);
+        border: 1px solid rgba(63, 227, 255, 0.3);
+      }
+      .card-title .badge.amber { background: rgba(255, 168, 51, 0.12); color: var(--amber); border-color: rgba(255, 168, 51, 0.3); }
+
+      /* === Code blocks === */
+      pre {
+        background: var(--surface);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 20px 22px;
+        overflow-x: auto;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #d4d4d8;
+        margin: 16px 0;
+      }
+      pre .comment { color: var(--text-mute); }
+      pre .key { color: var(--purple); }
+      pre .str { color: var(--cyan); }
+      pre .cmd { color: var(--amber); }
+      code:not(pre code) {
+        font-size: 0.92em;
+        padding: 2px 8px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        color: var(--cyan);
+      }
+
+      /* === Steps === */
+      .steps { display: flex; flex-direction: column; gap: 12px; }
+      .step {
+        display: flex;
+        gap: 18px;
+        padding: 24px;
+        background: var(--glass);
+        border: 1px solid var(--glass-border);
+        border-radius: 18px;
+        backdrop-filter: blur(18px);
+      }
+      .step-num {
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--cyan), #1ba8c9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: "JetBrains Mono", monospace;
+        font-weight: 800;
+        color: var(--ink);
+        font-size: 18px;
+      }
+      .step-body { flex: 1; }
+      .step-body h4 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+      .step-body p { margin: 0; color: var(--text-dim); font-size: 16px; }
+
+      /* === CTA === */
+      .cta-box {
+        background: linear-gradient(135deg, rgba(63, 227, 255, 0.08), rgba(255, 168, 51, 0.06));
+        border: 1px solid var(--glass-border);
+        border-radius: 28px;
+        padding: 40px;
+        text-align: center;
+        margin: 48px 0;
+        backdrop-filter: blur(24px);
+      }
+      .cta-box h3 { font-size: 32px; margin: 0 0 8px; letter-spacing: -0.02em; }
+      .cta-box p { color: var(--text-dim); margin: 0 0 24px; }
+      .cta-buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 22px;
+        border-radius: 12px;
+        font-weight: 600;
+        font-size: 15px;
+        letter-spacing: -0.01em;
+        text-decoration: none;
+        transition: transform 0.15s ease, box-shadow 0.2s ease;
+      }
+      .btn:hover { transform: translateY(-1px); text-decoration: none; }
+      .btn.primary {
+        background: var(--cyan);
+        color: var(--ink);
+      }
+      .btn.primary:hover { box-shadow: 0 12px 28px rgba(63, 227, 255, 0.32); }
+      .btn.ghost {
+        background: var(--glass);
+        color: var(--text);
+        border: 1px solid var(--glass-border);
+      }
+      .btn.ghost:hover { background: var(--glass-strong); }
+
+      /* === Comparison table === */
+      .compare {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin: 24px 0;
+      }
+      @media (max-width: 600px) { .compare { grid-template-columns: 1fr; } }
+      .col {
+        padding: 22px;
+        border-radius: 18px;
+        background: var(--glass);
+        border: 1px solid var(--glass-border);
+      }
+      .col.before { opacity: 0.65; }
+      .col.before h4 { color: var(--strike); }
+      .col.after h4 { color: var(--green); }
+      .col h4 { margin: 0 0 14px; font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; }
+      .col ul { margin: 0; padding-left: 20px; color: var(--text-dim); font-size: 15px; }
+      .col ul li { margin-bottom: 6px; }
+
+      /* === Footer === */
+      footer {
+        text-align: center;
+        padding: 64px 0 48px;
+        color: var(--text-mute);
+        font-size: 14px;
+        border-top: 1px solid var(--glass-border);
+        margin-top: 64px;
+      }
+      footer a { color: var(--text-dim); }
+
+      .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
+      .pill {
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--text-dim);
+        font-family: "JetBrains Mono", monospace;
+      }
+      .pill.cyan { color: var(--cyan); border-color: rgba(63, 227, 255, 0.3); background: rgba(63, 227, 255, 0.06); }
+      .pill.amber { color: var(--amber); border-color: rgba(255, 168, 51, 0.3); background: rgba(255, 168, 51, 0.06); }
+      .pill.purple { color: var(--purple); border-color: rgba(167, 139, 250, 0.3); background: rgba(167, 139, 250, 0.06); }
+    </style>
+  </head>
+  <body>
+    <div class="halo cyan"></div>
+    <div class="halo amber"></div>
+    <div class="halo purple"></div>
+
+    <header class="container hero">
+      <span class="eyebrow">Tutorial · Paulo Seze</span>
+      <h1>Edite vídeos com<br /><span class="cyan">Claude Code</span></h1>
+      <p class="lede">
+        Sem Premiere. Sem Final Cut. Só o terminal aberto e duas skills open-source.
+        Pipeline completo de edição via conversa: <strong>corte automático</strong>,
+        <strong>motion graphics em HTML</strong> e <strong>captions palavra por palavra</strong>.
+      </p>
+      <span class="hero-author">
+        Por <strong>@pauloseze</strong> · SimplexIA
+      </span>
+    </header>
+
+    <section class="container">
+      <h2><span class="num">01</span>O que muda</h2>
+      <p class="lede-section">
+        Editar vídeo era trabalho braçal. Hoje o agente faz o tedioso, eu fico no estratégico.
+      </p>
+      <div class="compare">
+        <div class="col before">
+          <h4>Antes</h4>
+          <ul>
+            <li>Premiere/Final Cut aberto por horas</li>
+            <li>Cortar "ééé", "hum", retakes manualmente</li>
+            <li>Animar cards um por um na timeline</li>
+            <li>Sincronizar legendas no editor</li>
+            <li>Render lento, exportar, repetir</li>
+          </ul>
+        </div>
+        <div class="col after">
+          <h4>Agora</h4>
+          <ul>
+            <li>Joga arquivo numa pasta</li>
+            <li>Conversa com Claude Code</li>
+            <li>Skill transcreve com word-level boundaries</li>
+            <li>Skill anima motion graphics em HTML+GSAP</li>
+            <li>Devolve <code>final.mp4</code> pronto</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="container">
+      <h2><span class="num">02</span>As 2 skills</h2>
+      <p class="lede-section">Open-source, instalação em 1 comando.</p>
+
+      <div class="card tool">
+        <div class="card-title">
+          <h3>video-use</h3>
+          <span class="badge">Browser-Use</span>
+        </div>
+        <p style="margin: 0">
+          Edita vídeo via conversa. Transcreve com <strong class="cyan">ElevenLabs Scribe</strong>,
+          identifica filler words, retakes e silêncios, e devolve corte limpo com
+          <strong>cuts em word-boundary</strong>. Color grade por segmento, fades 30ms,
+          legendas burned-in customizáveis.
+        </p>
+        <pre><span class="comment"># instalar como skill no Claude Code</span>
+<span class="cmd">git clone</span> https://github.com/browser-use/video-use ~/Developer/video-use
+<span class="cmd">ln -sfn</span> ~/Developer/video-use ~/.claude/skills/video-use
+<span class="cmd">brew install</span> ffmpeg <span class="comment"># obrigatório</span>
+<span class="cmd">echo</span> <span class="str">"ELEVENLABS_API_KEY=sk_..."</span> > ~/Developer/video-use/.env</pre>
+        <div class="pill-row">
+          <span class="pill cyan">word-level</span>
+          <span class="pill cyan">filler removal</span>
+          <span class="pill cyan">color grade</span>
+          <span class="pill cyan">subtitles</span>
+        </div>
+      </div>
+
+      <div class="card tool">
+        <div class="card-title">
+          <h3>HyperFrames</h3>
+          <span class="badge amber">HeyGen</span>
+        </div>
+        <p style="margin: 0">
+          Renderiza motion graphics em <strong class="amber">HTML + CSS + GSAP</strong>.
+          Sem React, sem build, sem timeline manual. Cards liquid glass, transições WebGL,
+          data viz — tudo determinístico, pixel-perfect, sincronizado palavra por palavra com a fala.
+        </p>
+        <pre><span class="comment"># instalar skills oficiais (Claude Code, Cursor, Codex, Gemini CLI)</span>
+<span class="cmd">npx</span> skills add heygen-com/hyperframes -y -g
+
+<span class="comment"># slash commands disponíveis</span>
+<span class="key">/hyperframes</span>     <span class="comment"># compor</span>
+<span class="key">/hyperframes-cli</span> <span class="comment"># init/preview/render</span>
+<span class="key">/gsap</span>            <span class="comment"># animações</span></pre>
+        <div class="pill-row">
+          <span class="pill amber">HTML+GSAP</span>
+          <span class="pill amber">determinístico</span>
+          <span class="pill amber">50+ blocks</span>
+          <span class="pill amber">Apache 2.0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="container">
+      <h2><span class="num">03</span>Pipeline em 4 passos</h2>
+      <p class="lede-section">Do raw take ao reel publicado, conversando.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h4>Drop do arquivo</h4>
+            <p>
+              Joga teu raw <code>.mp4</code> numa pasta qualquer. Pode ser screen recording,
+              talking head, montagem — qualquer coisa.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h4>Conversa com o agente</h4>
+            <p>
+              Abre Claude Code na pasta e diz: <em>"edita pra um Reel de 30 segundos com
+              motion graphics liquid glass."</em> O agente inventaria, transcreve, propõe estratégia.
+              Tu aprova.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h4>Cortes + animações em paralelo</h4>
+            <p>
+              video-use corta filler words com word-boundary precision. HyperFrames compõe
+              cards animados em HTML/GSAP sincronizados ao transcript. Sub-agents paralelos
+              renderizam cada beat.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-body">
+            <h4>Render + iterar</h4>
+            <p>
+              Recebe <code>edit/final.mp4</code> com captions burned-in.
+              Não gostou? "deixa o card de pricing 2s mais longo." Re-renderiza só o que mudou.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container">
+      <h2><span class="num">04</span>Stack que junta tudo</h2>
+      <p class="lede-section">
+        Claude Code é o orquestrador. Skills são as ferramentas. Em conjunto viram
+        um time de edição inteiro dentro do terminal.
+      </p>
+
+      <div class="card">
+        <h3 style="margin-top: 0">Por que HTML em vez de Premiere</h3>
+        <p>
+          LLMs foram treinados em milhões de páginas web. Animar em HTML+GSAP é o
+          formato natural pra eles. Determinístico, versionável, copiável. Mesmo input
+          gera output idêntico.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top: 0">Por que ElevenLabs Scribe vs Whisper</h3>
+        <p>
+          Scribe entrega <strong>word-level timestamps</strong> com diarização e audio events
+          (laughter, applause, sigh). Cuts em word-boundary precisam disso.
+          Whisper SRT/phrase-level perde sub-second gaps.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top: 0">Por que conversacional vs visual editor</h3>
+        <p>
+          Eu fico no <strong class="cyan">estratégico</strong> — direção, narrativa, brand voice.
+          A IA executa o <strong class="amber">tedioso</strong> — cortes, color, subtitles, render.
+          Resultado: edição que levava horas sai em minutos.
+        </p>
+      </div>
+    </section>
+
+    <section class="container">
+      <div class="cta-box">
+        <h3>Repos pra clonar</h3>
+        <p>Open source, gratuitos, ativamente mantidos.</p>
+        <div class="cta-buttons">
+          <a class="btn primary" href="https://github.com/heygen-com/hyperframes" target="_blank" rel="noopener">
+            ⚡ HyperFrames
+          </a>
+          <a class="btn primary" href="https://github.com/browser-use/video-use" target="_blank" rel="noopener">
+            ▶ video-use
+          </a>
+          <a class="btn ghost" href="https://www.instagram.com/pauloseze/" target="_blank" rel="noopener">
+            @pauloseze
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="container">
+      <p>
+        Esse próprio reel onde tu viu o Claude no editor foi cortado e animado assim.
+        <br />
+        Conteúdo por <a href="https://www.instagram.com/pauloseze/" target="_blank" rel="noopener">@pauloseze</a>
+        · Engenheiro Eletricista, dev e fundador da
+        <a href="https://simplexsolucoes.com.br" target="_blank" rel="noopener">SimplexIA</a>
+        em Sinop/MT.
+      </p>
+    </footer>
+  </body>
+</html>
